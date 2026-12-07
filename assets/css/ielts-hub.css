@@ -1373,3 +1373,8 @@
 
 
 /* Exact-head certification identity refresh: typography/browser successor; no rendering change. */
+
+/* The Writing heading sits on a dark surface, not a light content panel. */
+.ielts-writing__header > #ielts-writing-title {
+  color: var(--ielts-contrast-on-dark, #fff) !important;
+}
