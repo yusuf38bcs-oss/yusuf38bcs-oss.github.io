@@ -1,0 +1,56 @@
+# REVIEW ONLY. No executable job until separately authorized, reviewed and pinned.
+name: LBFL IELTS Writing protected preview verifier
+'on':
+  workflow_dispatch:
+    inputs:
+      deployment_id:
+        description: Exact Cloudflare Pages preview deployment UUID
+        required: true
+        type: string
+permissions: {}
+jobs:
+  protected-preview-read:
+    # Hard stop in this draft. The source script also refuses all live calls.
+    if: ${{ false && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.ref_protected && github.actor == 'yusuf38bcs-oss' && github.triggering_actor == 'yusuf38bcs-oss' && github.run_attempt == 1 }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: ielts-preview-verifier
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Check out protected workflow source only
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Check protected source identity before the credential-bearing step
+        shell: bash
+        env:
+          APPROVED_VERIFIER_SHA: ${{ vars.LBFL_IELTS_APPROVED_VERIFIER_SHA }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          test "$GITHUB_REF_PROTECTED" = true
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$APPROVED_VERIFIER_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$GITHUB_SHA" = "$APPROVED_VERIFIER_SHA"
+      - name: Read authenticated metadata from protected source and emit unsigned handoff
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+          LBFL_IELTS_PAGES_READ_TOKEN: ${{ secrets.LBFL_IELTS_PAGES_READ_TOKEN }}
+          APPROVED_VERIFIER_SHA: ${{ vars.LBFL_IELTS_APPROVED_VERIFIER_SHA }}
+          APPROVED_BASE_SHA: ${{ vars.LBFL_IELTS_APPROVED_BASE_SHA }}
+          APPROVED_HEAD_SHA: ${{ vars.LBFL_IELTS_APPROVED_HEAD_SHA }}
+          APPROVED_TREE_SHA: ${{ vars.LBFL_IELTS_APPROVED_TREE_SHA }}
+          APPROVED_PR_NUMBER: ${{ vars.LBFL_IELTS_APPROVED_PR_NUMBER }}
+          APPROVED_APPROVAL_REF: ${{ vars.LBFL_IELTS_APPROVED_APPROVAL_REF }}
+          INPUT_DEPLOYMENT_ID: ${{ inputs.deployment_id }}
+        run: python3 .github/scripts/verify_ielts_writing_preview.py
+      - name: Preserve sanitized unsigned receipt (not browser or approval evidence)
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: ielts-writing-unsigned-preview-${{ github.run_id }}
+          path: unsigned-preview-receipt.json
+          if-no-files-found: error
+          retention-days: 7
